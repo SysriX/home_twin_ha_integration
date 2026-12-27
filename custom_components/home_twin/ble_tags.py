@@ -53,6 +53,7 @@ class TagStore:
         self.tags: dict[str, dict] = {}
         self._dirty: set[str] = set()     # noch nicht in der DB
         self._deleted: set[str] = set()   # noch nicht aus der DB gelöscht
+        self._unsub: Any = None
 
     async def async_load(self) -> None:
         data = await self.store.async_load() or {}
@@ -62,7 +63,15 @@ class TagStore:
         await self.async_sync_db()
         if getattr(self.mgr, "ble", None) is not None:
             self.mgr.ble.reload_irks()
-        async_track_time_interval(self.hass, self._tick, timedelta(seconds=60), name="home_twin ble tags")
+        if self._unsub is None:
+            self._unsub = async_track_time_interval(self.hass, self._tick, timedelta(seconds=60), name="home_twin ble tags")
+
+    async def async_unload(self) -> None:
+        """Takt beenden und lokale Kopie sichern (Entladen des Integrationseintrags)."""
+        if self._unsub is not None:
+            self._unsub()
+            self._unsub = None
+        await self._save()
 
     async def _save(self) -> None:
         await self.store.async_save({"tags": self.tags, "dirty": sorted(self._dirty), "deleted": sorted(self._deleted)})

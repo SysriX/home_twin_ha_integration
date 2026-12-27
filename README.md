@@ -12,7 +12,7 @@ assigned to Home Assistant persons.
 *Assigning BLE devices to persons with the [Home Twin BLE Cards](https://github.com/SysriX/home_twin_ble_ha_card) (UI in German)*
 
 - Domain: `home_twin`
-- Version: 0.6.0
+- Version: 0.8.0
 - UI language of entity names and messages: German
 
 > Built for the author's own home. It works generically, but some parts are tailored to it – see
@@ -27,6 +27,18 @@ assigned to Home Assistant persons.
 - On first start without a plan, the plan is imported once from an existing Lovelace dashboard containing a
   `custom:haus-grundriss` / `custom:home-twin-card` card (default dashboard: `haus-grundriss`).
 - If the database is unavailable, a read-only local copy (`.storage/home_twin.cache`) is served; reconnect every 60 s.
+
+### Building plans from LISA (optional)
+- LISA (Location & Infrastructure Site Atlas) manages any number of buildings. Home Twin connects to it and you **choose which
+  building is yours**; its plan is shown by the floor plan card.
+- Set it up in the floor plan panel itself (button **LISA**, admins only) or in the integration options: address, API key, building.
+  The key is stored in Home Assistant and never sent to the browser; it is only used for the address it was entered for.
+- Sync direction: both ways, LISA leads (a read-only key is enough) or Home Assistant leads. Checked every 60 s and a few
+  seconds after saving in the card.
+- Entities, colours and views that only Home Assistant knows are kept when a plan comes back from LISA.
+- If both sides changed since the last sync, nothing is overwritten: a repair issue appears and you decide in the options.
+  Every version taken over is a revision and can be restored.
+- Network devices placed in LISA are passed on per floor and shown by the card (button *Netzwerk*).
 
 ### BLE tracking
 - Listens to all BLE advertisements received by Home Assistant's Bluetooth integration (local adapters and ESPHome proxies).
@@ -52,7 +64,7 @@ assigned to Home Assistant persons.
 
 WebSocket API used by the cards: `home_twin/status`, `home_twin/plan/get|subscribe|save|import_lovelace`,
 `home_twin/revisions/list|get`, `home_twin/ble/subscribe`, `home_twin/ble/tag/set|image|set_irk|list|remove|assign`,
-`home_twin/ble/proxy/list|create`, `home_twin/ble/persons`. Saving plans and managing tags requires an admin user.
+`home_twin/ble/proxy/list|create`, `home_twin/lisa/subscribe|buildings|connect|sync|disconnect`, `home_twin/ble/persons`. Saving plans and managing tags requires an admin user.
 
 ## Requirements
 
@@ -75,19 +87,13 @@ Copy `custom_components/home_twin` to `/config/custom_components/home_twin` and 
 ## Configuration
 
 1. Create the database once with [`setup-db.sql`](setup-db.sql) (replace `CHANGE_ME`). Tables are created automatically.
-2. `secrets.yaml`:
-   ```yaml
-   home_twin_db_url: mysql://home_twin:YOUR_PASSWORD@db.example.lan/home_twin?charset=utf8mb4
-   ```
-3. `configuration.yaml`:
-   ```yaml
-   home_twin:
-     db_url: !secret home_twin_db_url
-     # import_dashboard: haus-grundriss   # dashboard to import the initial plan from
-     # keep_revisions: 200                # revisions to keep (1–10000)
-   ```
-4. Restart. The config entry "Home Twin" is created automatically (it only hosts the BLE devices/entities);
-   adding it via *Settings → Devices & services* is not supported – YAML is the only setup path.
+2. *Settings → Devices & services → Add integration → Home Twin*: enter the database URL, e.g.
+   `mysql://home_twin:YOUR_PASSWORD@db.example.lan/home_twin?charset=utf8mb4`. The connection is tested.
+3. *Configure* shows an overview and lets you change settings, manage BLE devices and choose a **LISA** building:
+   address of LISA, API key (created in LISA under *Benutzer & API*, ideally limited to this one building), building,
+   direction and which side to start with.
+
+An old `home_twin:` block in `configuration.yaml` is imported once and can then be removed.
 
 For BLE proxies created by the card, copy [`esphome/common/ble-proxy.yaml`](esphome/common/ble-proxy.yaml) to
 `/config/esphome/common/ble-proxy.yaml` and define `wifi_ssid` / `wifi_password` in your ESPHome `secrets.yaml`.
@@ -98,6 +104,11 @@ For BLE proxies created by the card, copy [`esphome/common/ble-proxy.yaml`](esph
 - [home_twin_ble_ha_card](https://github.com/SysriX/home_twin_ble_ha_card) – live list of all BLE devices seen by your proxies; add tags, manage proxies
 - [ble_pairing_ha_card](https://github.com/SysriX/ble_pairing_ha_card) – pair phones/watches via their IRK (ESP32 IRK reader)
 - [home_twin_app_ha_card](https://github.com/SysriX/home_twin_app_ha_card) – Home Twin dashboard app with navigation
+
+## Tests
+
+`tests/test_lisa.py` runs the LISA link with the real Home Assistant core against a running LISA
+(`LISA_APP` = path to its `app` folder, `LISA_PYTHON` = Python with its requirements).
 
 ## Limitations
 

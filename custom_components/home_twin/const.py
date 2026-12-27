@@ -1,7 +1,7 @@
 """Konstanten für Home Twin."""
 
 DOMAIN = "home_twin"
-VERSION = "0.6.0"
+VERSION = "0.8.0"
 SCHEMA_VERSION = 1
 
 CONF_DB_URL = "db_url"
@@ -21,3 +21,5 @@ CACHE_STORE_VERSION = 1
 # Verbindungs-Wiederholung / Abgleich mit der Datenbank
 SYNC_INTERVAL_S = 60
 MAX_PLAN_BYTES = 16 * 1024 * 1024
+
+TITLE = "Home Twin"

@@ -1,10 +1,233 @@
 {
   "title": "Home Twin",
   "config": {
+    "step": {
+      "user": {
+        "title": "Set up Home Twin",
+        "description": "Home Twin stores the floor plan, revisions and BLE devices in its own database (MariaDB, e.g. mysql+pymysql://user:password@host:3306/home_twin?charset=utf8mb4). The connection is tested on save; missing tables are created.",
+        "data": {
+          "db_url": "Database URL",
+          "import_dashboard": "Import dashboard",
+          "keep_revisions": "Revisions to keep"
+        },
+        "data_description": {
+          "db_url": "SQLAlchemy URL of the Home Twin database (contains the password, stored only in the config entry).",
+          "import_dashboard": "Dashboard with a legacy floor plan card (plan:) the plan is imported from on first start if none is stored yet.",
+          "keep_revisions": "Number of older plan versions kept in the database."
+        }
+      },
+      "reconfigure": {
+        "title": "Change database",
+        "description": "Current: `{aktuell}`\n\nEnter a new URL or leave empty to reconnect with the current one. The connection is tested before saving.",
+        "data": {
+          "db_url": "New database URL"
+        },
+        "data_description": {
+          "db_url": "Leave empty to keep the current URL."
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Cannot connect to the database: {fehler}",
+      "ungueltige_url": "The database URL is invalid or the driver is unknown: {fehler}",
+      "url_fehlt": "Please enter a database URL."
+    },
     "abort": {
+      "already_configured": "Home Twin is already set up.",
       "single_instance_allowed": "Home Twin is already set up.",
-      "yaml_only": "Home Twin is configured in configuration.yaml (home_twin: db_url: …); the entry is created automatically.",
-      "already_configured": "Home Twin is already set up."
+      "reconfigure_successful": "Database saved – Home Twin is reloading."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Home Twin",
+        "description": "**Database**\n\n{db}\n\n**Plan**\n\n{plan}\n\n**LISA**\n\n{lisa}\n\n**Floors**\n\n{etagen}\n\n**Rooms**\n\n{raeume}\n\n**BLE devices**\n\n{tags}\n\n**Persons (BLE location)**\n\n{personen}\n\nThe floor plan itself is edited in the Home Twin card.",
+        "menu_options": {
+          "einstellungen": "Settings (import dashboard, revisions)",
+          "tag_neu": "Add BLE device",
+          "tag_waehlen": "Edit BLE device / assign person",
+          "tag_loeschen": "Remove BLE device",
+          "lisa": "LISA: choose building",
+          "lisa_sync": "LISA: sync now",
+          "lisa_remove": "LISA: disconnect"
+        }
+      },
+      "einstellungen": {
+        "title": "Settings",
+        "description": "Changes reload Home Twin.",
+        "data": {
+          "import_dashboard": "Import dashboard",
+          "keep_revisions": "Revisions to keep"
+        },
+        "data_description": {
+          "import_dashboard": "Dashboard with a legacy floor plan card (plan:) the plan is imported from if none is stored yet.",
+          "keep_revisions": "Number of older plan versions kept in the database (1–10000)."
+        }
+      },
+      "tag_neu": {
+        "title": "Add BLE device",
+        "description": "Enter either the Bluetooth address (tag, key finder, beacon) or the IRK (iPhone, Watch, Android with rotating address). The device then gets its own device with tracker and sensors. The \"BLE anlernen\" card is more convenient.",
+        "data": {
+          "adresse": "Bluetooth address",
+          "irk": "IRK",
+          "name": "Name",
+          "art": "Kind",
+          "person": "Person"
+        },
+        "data_description": {
+          "adresse": "Format AA:BB:CC:DD:EE:FF.",
+          "irk": "32 hex characters (Identity Resolving Key).",
+          "person": "Optional: assign the device to a person right away (counts for presence and location)."
+        }
+      },
+      "tag_waehlen": {
+        "title": "Choose BLE device",
+        "data": {
+          "tag": "Device"
+        }
+      },
+      "tag": {
+        "title": "{geraet}",
+        "description": "Name, kind and icon of the device and its person assignment.",
+        "data": {
+          "name": "Name",
+          "art": "Kind",
+          "symbol": "Custom icon",
+          "person": "Person",
+          "anwesenheit": "Counts for presence",
+          "ortung": "Determines the person's room"
+        },
+        "data_description": {
+          "symbol": "Leave empty to use the kind's icon.",
+          "person": "Leave empty = not assigned. Each person with devices gets device_tracker.haus_sys_ble_… and sensor.haus_sys_ble_…_room.",
+          "anwesenheit": "The person is home while this device was received recently.",
+          "ortung": "The strongest received location device determines the person's room and position."
+        }
+      },
+      "tag_loeschen": {
+        "title": "Remove BLE device",
+        "description": "The device and its tracker and sensors are removed from Home Assistant and the Home Twin database.",
+        "data": {
+          "tag": "Device",
+          "bestaetigen": "Yes, remove"
+        }
+      },
+      "lisa": {
+        "title": "Connect to LISA",
+        "description": "LISA manages your building plans. After connecting you choose which building is shown here.\n\nCreate the key in LISA under \"Benutzer & API\" (role editor for both directions, reader is enough for \"LISA leads\").",
+        "data": {
+          "url": "LISA address",
+          "key": "API key",
+          "verify": "Verify certificate"
+        },
+        "data_description": {
+          "url": "e.g. http://lisa.local:8096",
+          "key": "Leave empty to keep the stored key.",
+          "verify": "Switch off for self-signed certificates."
+        }
+      },
+      "lisa_building": {
+        "title": "Which building is yours?",
+        "description": "The plan of this building is shown in the Home Twin card. The previous plan stays available in the revisions.",
+        "data": {
+          "building": "Building",
+          "way": "Sync",
+          "start": "Start with"
+        },
+        "data_description": {
+          "start": "First sync: fetch the plan from LISA – or write the plan stored here into the chosen LISA building (replaces what came from Home Assistant before)."
+        }
+      },
+      "lisa_sync": {
+        "title": "Sync with LISA",
+        "description": "{status}",
+        "data": {
+          "prefer": "Action"
+        }
+      },
+      "lisa_remove": {
+        "title": "Disconnect from LISA",
+        "description": "The current plan stays in Home Assistant and in LISA; changes are no longer synchronised.",
+        "data": {
+          "bestaetigen": "Yes, disconnect"
+        }
+      }
+    },
+    "error": {
+      "adresse_oder_irk": "Please enter either a Bluetooth address or an IRK.",
+      "adresse_ungueltig": "Enter the address as AA:BB:CC:DD:EE:FF.",
+      "tag_vorhanden": "This device is already added – use \"Edit BLE device\".",
+      "name_ungueltig": "Enter a name with 1 to 100 characters.",
+      "symbol_ungueltig": "Only icons of the form mdi:name.",
+      "ungueltig": "{fehler}",
+      "bestaetigen": "Please confirm the removal.",
+      "lisa_url": "Please enter an address starting with http:// or https://.",
+      "lisa_key": "Please enter an API key.",
+      "lisa_denied": "LISA rejects the key ({fehler}).",
+      "lisa_missing": "The building does not exist in LISA (any more).",
+      "lisa_failed": "LISA reports an error ({fehler}).",
+      "lisa_unreachable": "Cannot reach LISA ({fehler}).",
+      "lisa_no_lisa": "There is no LISA at this address.",
+      "lisa_too_old": "This LISA is too old ({fehler}); 0.2.0 or newer is required.",
+      "lisa_conflict": "Both sides have changed.",
+      "lisa_no_buildings": "This LISA has no building for this key yet.",
+      "lisa_read_only": "The key is read-only – choose \"LISA leads\" or a key with the editor role.",
+      "lisa_start": "\"LISA leads\" always starts with the plan from LISA.",
+      "lisa_confirm": "Please confirm."
+    },
+    "abort": {
+      "nicht_geladen": "Home Twin is not loaded right now.",
+      "tag_fehlt": "The device no longer exists.",
+      "tag_gespeichert": "\"{name}\" saved.",
+      "tag_geloescht": "\"{name}\" removed.",
+      "lisa_synced": "{status}"
+    }
+  },
+  "selector": {
+    "art": {
+      "options": {
+        "schluessel": "Key",
+        "person": "Person",
+        "tasche": "Bag",
+        "haustier": "Pet",
+        "fahrzeug": "Vehicle",
+        "gegenstand": "Item"
+      }
+    },
+    "lisa_way": {
+      "options": {
+        "both": "Both directions",
+        "from_lisa": "LISA leads (fetch only)",
+        "to_lisa": "Home Assistant leads (send only)"
+      }
+    },
+    "lisa_start": {
+      "options": {
+        "lisa": "Fetch the plan from LISA",
+        "ha": "Send the plan from Home Assistant"
+      }
+    },
+    "lisa_prefer": {
+      "options": {
+        "auto": "Normal sync",
+        "lisa": "Use the LISA version",
+        "ha": "Use the Home Assistant version"
+      }
+    }
+  },
+  "issues": {
+    "yaml_uebernommen": {
+      "title": "Home Twin: YAML block can be removed",
+      "description": "The settings from `home_twin:` in configuration.yaml were imported into the config entry (Settings → Devices & services → Home Twin). Please remove the `home_twin:` block from configuration.yaml and restart Home Assistant. Changes in the YAML block are no longer read; change the database URL via \"Reconfigure\"."
+    },
+    "keine_db_url": {
+      "title": "Home Twin: no database configured",
+      "description": "The config entry has no database URL. Home Twin keeps running with its local copy (plan read-only). Enter the database URL under Settings → Devices & services → Home Twin → \"Reconfigure\"."
+    },
+    "lisa_conflict": {
+      "title": "Home Twin: plan changed in LISA and Home Assistant",
+      "description": "The building \"{building}\" was changed on both sides since the last sync. Nothing was overwritten. Decide under Settings → Devices & services → Home Twin → Configure → \"LISA: sync now\" which version should be used."
     }
   }
 }

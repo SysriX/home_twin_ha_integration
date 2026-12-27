@@ -50,6 +50,7 @@ class BleTracker:
         self._removed: set[str] = set()
         self._subs: set[Callable[[dict], None]] = set()
         self._unsubs: list[Callable[[], None]] = []
+        self._stop_listener: Callable[[], None] | None = None
         self._scanners: dict[str, dict[str, Any]] = {}
         self._scanner_sig = ""
         self.running = False
@@ -72,6 +73,8 @@ class BleTracker:
             @callback
             def _loaded(event: Event) -> None:
                 if event.data.get("component") == "bluetooth":
+                    if unsub in self._unsubs:
+                        self._unsubs.remove(unsub)
                     unsub()
                     self.async_start()
 
@@ -87,13 +90,25 @@ class BleTracker:
         ))
         self._unsubs.append(async_track_time_interval(self.hass, self._tick, TICK))
         # listen_once meldet sich nach dem Auslösen selbst ab – nicht in _unsubs aufnehmen
-        self.hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STOP, self._stop)
+        if self._stop_listener is None:
+            self._stop_listener = self.hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STOP, self._stop)
         self.running = True
         self.error = None
         _LOGGER.info("Home Twin BLE: Erfassung gestartet")
 
     @callback
+    def async_unload(self) -> None:
+        """Erfassung beenden (Entladen des Integrationseintrags), Abonnenten loslassen."""
+        if self._stop_listener is not None:
+            self._stop_listener()
+            self._stop_listener = None
+        self._stop()
+        self._subs.clear()
+
+    @callback
     def _stop(self, _event: Event | None = None) -> None:
+        if _event is not None:
+            self._stop_listener = None          # listen_once hat sich selbst entfernt
         for u in self._unsubs:
             try:
                 u()

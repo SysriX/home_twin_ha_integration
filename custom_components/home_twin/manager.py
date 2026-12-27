@@ -76,7 +76,14 @@ class TwinManager:
         self._lock = asyncio.Lock()
         self._listeners: dict[str, set[Callable[[dict], None]]] = {}
         self._unsubs: list[Callable[[], None]] = []
+        self._stop_listener: Callable[[], None] | None = None
         self._warned = False
+        # von __init__ gesetzt: BleTracker, TagStore, PersonPresence
+        self.ble: Any = None
+        self.tags: Any = None
+        self.persons: Any = None
+        self.lisa: Any = None       # LisaLink, wenn ein Gebäude ausgewählt ist
+        self.loaded_with: Any = None
 
     # ------------------------------------------------------------ Lebenszyklus
     async def async_start(self) -> None:
@@ -86,10 +93,28 @@ class TwinManager:
         self._unsubs.append(async_track_time_interval(
             self.hass, self._async_tick, timedelta(seconds=SYNC_INTERVAL_S), name="home_twin sync"
         ))
-        self._unsubs.append(self.hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STOP, self._async_stop))
+        self._stop_listener = self.hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STOP, self._async_stop)
         self._unsubs.append(async_at_started(self.hass, self._async_after_start))
 
+    async def async_unload(self) -> None:
+        """Beim Entladen/Neuladen des Integrationseintrags: LISA, BLE, Personen, Tags, Takt und DB beenden."""
+        if self.lisa is not None:
+            self.lisa.async_stop()
+        if self.persons is not None:
+            self.persons.async_stop()
+        if self.ble is not None:
+            self.ble.async_unload()
+        if self.tags is not None:
+            await self.tags.async_unload()
+        if self._stop_listener:
+            self._stop_listener()
+            self._stop_listener = None
+        await self._async_stop()
+        self._listeners.clear()
+
     async def _async_stop(self, _event: Event | None = None) -> None:
+        if _event is not None:
+            self._stop_listener = None          # listen_once hat sich selbst entfernt
         for u in self._unsubs:
             try:
                 u()

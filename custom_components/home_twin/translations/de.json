@@ -1,10 +1,233 @@
 {
   "title": "Home Twin",
   "config": {
+    "step": {
+      "user": {
+        "title": "Home Twin einrichten",
+        "description": "Home Twin speichert Grundriss, Revisionen und BLE-Geräte in einer eigenen Datenbank (MariaDB, z. B. mysql+pymysql://benutzer:passwort@host:3306/home_twin?charset=utf8mb4). Die Verbindung wird beim Speichern getestet; fehlende Tabellen werden angelegt.",
+        "data": {
+          "db_url": "Datenbank-URL",
+          "import_dashboard": "Import-Dashboard",
+          "keep_revisions": "Revisionen behalten"
+        },
+        "data_description": {
+          "db_url": "SQLAlchemy-URL der Home-Twin-Datenbank (enthält das Passwort, wird nur im Integrationseintrag gespeichert).",
+          "import_dashboard": "Dashboard mit einer alten Haus-Grundriss-Karte (plan:), aus dem beim ersten Start der Plan übernommen wird, falls noch keiner gespeichert ist.",
+          "keep_revisions": "So viele ältere Plan-Stände bleiben in der Datenbank erhalten."
+        }
+      },
+      "reconfigure": {
+        "title": "Datenbank ändern",
+        "description": "Aktuell: `{aktuell}`\n\nNeue URL eintragen oder leer lassen, um mit der aktuellen URL neu zu verbinden. Die Verbindung wird vor dem Speichern getestet.",
+        "data": {
+          "db_url": "Neue Datenbank-URL"
+        },
+        "data_description": {
+          "db_url": "Leer lassen = aktuelle URL behalten."
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Keine Verbindung zur Datenbank: {fehler}",
+      "ungueltige_url": "Die Datenbank-URL ist ungültig oder der Treiber unbekannt: {fehler}",
+      "url_fehlt": "Bitte eine Datenbank-URL eintragen."
+    },
     "abort": {
+      "already_configured": "Home Twin ist bereits eingerichtet.",
       "single_instance_allowed": "Home Twin ist bereits eingerichtet.",
-      "yaml_only": "Home Twin wird über configuration.yaml eingerichtet (home_twin: db_url: …). Der Eintrag entsteht dann automatisch.",
-      "already_configured": "Home Twin ist bereits eingerichtet."
+      "reconfigure_successful": "Datenbank gespeichert – Home Twin wird neu geladen."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Home Twin",
+        "description": "**Datenbank**\n\n{db}\n\n**Plan**\n\n{plan}\n\n**LISA**\n\n{lisa}\n\n**Etagen**\n\n{etagen}\n\n**Räume**\n\n{raeume}\n\n**BLE-Geräte**\n\n{tags}\n\n**Personen (BLE-Ortung)**\n\n{personen}\n\nDen Grundriss selbst bearbeitest du in der Home-Twin-Karte.",
+        "menu_options": {
+          "einstellungen": "Einstellungen (Import-Dashboard, Revisionen)",
+          "tag_neu": "BLE-Gerät hinzufügen",
+          "tag_waehlen": "BLE-Gerät bearbeiten / Person zuordnen",
+          "tag_loeschen": "BLE-Gerät entfernen",
+          "lisa": "LISA: Gebäude auswählen",
+          "lisa_sync": "LISA: jetzt abgleichen",
+          "lisa_remove": "LISA: Verbindung trennen"
+        }
+      },
+      "einstellungen": {
+        "title": "Einstellungen",
+        "description": "Änderungen laden Home Twin neu.",
+        "data": {
+          "import_dashboard": "Import-Dashboard",
+          "keep_revisions": "Revisionen behalten"
+        },
+        "data_description": {
+          "import_dashboard": "Dashboard mit einer alten Haus-Grundriss-Karte (plan:), aus dem der Plan übernommen wird, falls noch keiner gespeichert ist.",
+          "keep_revisions": "So viele ältere Plan-Stände bleiben in der Datenbank erhalten (1–10000)."
+        }
+      },
+      "tag_neu": {
+        "title": "BLE-Gerät hinzufügen",
+        "description": "Entweder die Bluetooth-Adresse (Tag, Schlüsselfinder, Beacon) oder den IRK (iPhone, Watch, Android mit wechselnder Adresse) angeben. Das Gerät bekommt danach ein eigenes Gerät mit Tracker und Sensoren. Bequemer geht das Anlernen in der Karte „BLE anlernen“.",
+        "data": {
+          "adresse": "Bluetooth-Adresse",
+          "irk": "IRK",
+          "name": "Name",
+          "art": "Art",
+          "person": "Person"
+        },
+        "data_description": {
+          "adresse": "Format AA:BB:CC:DD:EE:FF.",
+          "irk": "32 Hex-Zeichen (Identity Resolving Key).",
+          "person": "Optional: Gerät gleich einer Person zuordnen (zählt dann für Anwesenheit und Ort)."
+        }
+      },
+      "tag_waehlen": {
+        "title": "BLE-Gerät wählen",
+        "data": {
+          "tag": "Gerät"
+        }
+      },
+      "tag": {
+        "title": "{geraet}",
+        "description": "Name, Art und Symbol des Geräts sowie die Zuordnung zu einer Person.",
+        "data": {
+          "name": "Name",
+          "art": "Art",
+          "symbol": "Eigenes Symbol",
+          "person": "Person",
+          "anwesenheit": "Zählt für die Anwesenheit",
+          "ortung": "Bestimmt den Raum der Person"
+        },
+        "data_description": {
+          "symbol": "Leer lassen = Symbol der Art.",
+          "person": "Leer lassen = keiner Person zugeordnet. Für jede Person mit Geräten entstehen device_tracker.haus_sys_ble_… und sensor.haus_sys_ble_…_room.",
+          "anwesenheit": "Person ist zuhause, solange dieses Gerät kürzlich empfangen wurde.",
+          "ortung": "Das am stärksten empfangene Ortungs-Gerät bestimmt Raum und Position der Person."
+        }
+      },
+      "tag_loeschen": {
+        "title": "BLE-Gerät entfernen",
+        "description": "Das Gerät verschwindet mit Tracker und Sensoren aus Home Assistant und aus der Home-Twin-Datenbank.",
+        "data": {
+          "tag": "Gerät",
+          "bestaetigen": "Ja, entfernen"
+        }
+      },
+      "lisa": {
+        "title": "Mit LISA verbinden",
+        "description": "LISA verwaltet deine Gebäudepläne. Nach dem Verbinden wählst du aus, welches Gebäude hier angezeigt wird.\n\nDen Schlüssel legst du in LISA unter „Benutzer & API“ an (Rolle Bearbeiter für beide Richtungen, Leser reicht für „LISA führt“).",
+        "data": {
+          "url": "Adresse von LISA",
+          "key": "API-Schlüssel",
+          "verify": "Zertifikat prüfen"
+        },
+        "data_description": {
+          "url": "z. B. http://lisa.local:8096",
+          "key": "Leer lassen, um den gespeicherten Schlüssel zu behalten.",
+          "verify": "Bei selbst ausgestellten Zertifikaten ausschalten."
+        }
+      },
+      "lisa_building": {
+        "title": "Welches Gebäude ist deines?",
+        "description": "Der Plan des Gebäudes erscheint in der Home-Twin-Karte. Der bisherige Plan bleibt in den Revisionen erhalten.",
+        "data": {
+          "building": "Gebäude",
+          "way": "Abgleich",
+          "start": "Beginnen mit"
+        },
+        "data_description": {
+          "start": "Beim ersten Abgleich: Plan aus LISA hierher holen – oder den hiesigen Plan in das ausgewählte LISA-Gebäude schreiben (ersetzt dort, was früher aus Home Assistant kam)."
+        }
+      },
+      "lisa_sync": {
+        "title": "Mit LISA abgleichen",
+        "description": "{status}",
+        "data": {
+          "prefer": "Vorgehen"
+        }
+      },
+      "lisa_remove": {
+        "title": "Verbindung zu LISA trennen",
+        "description": "Der aktuelle Plan bleibt in Home Assistant und in LISA erhalten, Änderungen werden nicht mehr abgeglichen.",
+        "data": {
+          "bestaetigen": "Ja, trennen"
+        }
+      }
+    },
+    "error": {
+      "adresse_oder_irk": "Bitte entweder eine Bluetooth-Adresse oder einen IRK angeben.",
+      "adresse_ungueltig": "Adresse im Format AA:BB:CC:DD:EE:FF angeben.",
+      "tag_vorhanden": "Dieses Gerät ist schon hinzugefügt – bitte „BLE-Gerät bearbeiten“ verwenden.",
+      "name_ungueltig": "Name mit 1 bis 100 Zeichen angeben.",
+      "symbol_ungueltig": "Nur Symbole der Form mdi:name.",
+      "ungueltig": "{fehler}",
+      "bestaetigen": "Bitte zum Entfernen bestätigen.",
+      "lisa_url": "Bitte eine Adresse mit http:// oder https:// eingeben.",
+      "lisa_key": "Bitte einen API-Schlüssel eingeben.",
+      "lisa_denied": "LISA lehnt den Schlüssel ab ({fehler}).",
+      "lisa_missing": "Das Gebäude gibt es in LISA nicht (mehr).",
+      "lisa_failed": "LISA meldet einen Fehler ({fehler}).",
+      "lisa_unreachable": "LISA ist nicht erreichbar ({fehler}).",
+      "lisa_no_lisa": "Unter dieser Adresse antwortet keine LISA.",
+      "lisa_too_old": "Diese LISA ist zu alt ({fehler}), nötig ist 0.2.0 oder neuer.",
+      "lisa_conflict": "Beide Seiten wurden geändert.",
+      "lisa_no_buildings": "In dieser LISA gibt es noch kein Gebäude für diesen Schlüssel.",
+      "lisa_read_only": "Der Schlüssel darf nur lesen – wähle „LISA führt“ oder einen Schlüssel mit der Rolle Bearbeiter.",
+      "lisa_start": "Mit „LISA führt“ wird immer mit dem Plan aus LISA begonnen.",
+      "lisa_confirm": "Bitte bestätigen."
+    },
+    "abort": {
+      "nicht_geladen": "Home Twin ist gerade nicht geladen.",
+      "tag_fehlt": "Das Gerät gibt es nicht mehr.",
+      "tag_gespeichert": "„{name}“ gespeichert.",
+      "tag_geloescht": "„{name}“ entfernt.",
+      "lisa_synced": "{status}"
+    }
+  },
+  "selector": {
+    "art": {
+      "options": {
+        "schluessel": "Schlüssel",
+        "person": "Person",
+        "tasche": "Tasche",
+        "haustier": "Haustier",
+        "fahrzeug": "Fahrzeug",
+        "gegenstand": "Gegenstand"
+      }
+    },
+    "lisa_way": {
+      "options": {
+        "both": "Beide Richtungen",
+        "from_lisa": "LISA führt (nur holen)",
+        "to_lisa": "Home Assistant führt (nur senden)"
+      }
+    },
+    "lisa_start": {
+      "options": {
+        "lisa": "Plan aus LISA holen",
+        "ha": "Plan aus Home Assistant senden"
+      }
+    },
+    "lisa_prefer": {
+      "options": {
+        "auto": "Normal abgleichen",
+        "lisa": "Stand aus LISA nehmen",
+        "ha": "Stand aus Home Assistant nehmen"
+      }
+    }
+  },
+  "issues": {
+    "yaml_uebernommen": {
+      "title": "Home Twin: YAML-Block kann entfernt werden",
+      "description": "Die Einstellungen aus `home_twin:` in configuration.yaml wurden in den Integrationseintrag übernommen (Einstellungen → Geräte & Dienste → Home Twin). Bitte den Block `home_twin:` aus configuration.yaml entfernen und Home Assistant neu starten. Änderungen im YAML-Block werden nicht mehr gelesen; die Datenbank-URL änderst du über „Neu konfigurieren“."
+    },
+    "keine_db_url": {
+      "title": "Home Twin: keine Datenbank eingerichtet",
+      "description": "Dem Integrationseintrag fehlt die Datenbank-URL. Home Twin läuft mit der lokalen Kopie weiter (Plan nur lesbar). Unter Einstellungen → Geräte & Dienste → Home Twin → „Neu konfigurieren“ die Datenbank-URL eintragen."
+    },
+    "lisa_conflict": {
+      "title": "Home Twin: Plan in LISA und Home Assistant geändert",
+      "description": "Das Gebäude „{building}“ wurde seit dem letzten Abgleich auf beiden Seiten geändert. Es wurde nichts überschrieben. Entscheide unter Einstellungen → Geräte & Dienste → Home Twin → Konfigurieren → „LISA: jetzt abgleichen“, welcher Stand gelten soll."
     }
   }
 }

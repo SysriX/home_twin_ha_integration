@@ -7,14 +7,17 @@ from typing import Any
 import voluptuous as vol
 
 from homeassistant.components import websocket_api
+from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers.dispatcher import async_dispatcher_connect
 
 from . import ble_proxies
 from .ble_tags import KINDS
 from .const import DEFAULT_PLAN_ID, DOMAIN, VERSION
 from .db import ConflictError
+from .lisa import CONF_LISA, SIGNAL_LISA, WAYS, LisaError, async_buildings, choose, make_conf
 from .manager import TwinManager, TwinUnavailable
 
 TAG_ADDRESS = vol.All(str, vol.Match(r"^([0-9A-Fa-f]{2}(:[0-9A-Fa-f]{2}){5}|IRK-[0-9A-Fa-f]{12})$"))
@@ -22,14 +25,17 @@ PLAN_ID = vol.Optional("plan_id", default=DEFAULT_PLAN_ID)
 
 
 def _mgr(hass: HomeAssistant) -> TwinManager:
-    return hass.data[DOMAIN]
+    mgr = hass.data.get(DOMAIN)
+    if mgr is None:
+        raise HomeAssistantError("Home Twin ist nicht eingerichtet oder deaktiviert")
+    return mgr
 
 
 @callback
 def async_register(hass: HomeAssistant) -> None:
     for cmd in (ws_status, ws_get, ws_subscribe, ws_save, ws_revisions, ws_revision, ws_import, ws_ble_subscribe,
                 ws_proxy_list, ws_proxy_create, ws_tag_set, ws_tag_image, ws_tag_remove, ws_tag_set_irk, ws_tag_list,
-                ws_tag_assign, ws_persons):
+                ws_tag_assign, ws_persons, ws_lisa_subscribe, ws_lisa_buildings, ws_lisa_connect, ws_lisa_sync, ws_lisa_disconnect):
         websocket_api.async_register_command(hass, cmd)
 
 
@@ -142,6 +148,87 @@ def ws_ble_subscribe(hass: HomeAssistant, connection: websocket_api.ActiveConnec
 def ws_status(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
     mgr = _mgr(hass)
     connection.send_result(msg["id"], {"version": VERSION, **mgr.status(), "ble": mgr.ble.status()})
+
+
+@websocket_api.websocket_command({vol.Required("type"): "home_twin/lisa/subscribe"})
+@callback
+def ws_lisa_subscribe(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    """Stand des LISA-Abgleichs und platzierte Netzwerkgeräte je Etage; None = kein Gebäude ausgewählt"""
+
+    @callback
+    def forward() -> None:
+        mgr = hass.data.get(DOMAIN)
+        link = mgr.lisa if mgr is not None else None
+        connection.send_message(websocket_api.event_message(msg["id"], {"lisa": link.status() if link else None}))
+
+    connection.subscriptions[msg["id"]] = async_dispatcher_connect(hass, SIGNAL_LISA, forward)
+    connection.send_result(msg["id"])
+    forward()
+
+
+LISA_ACCESS = {vol.Required("url"): str, vol.Optional("key", default=""): str, vol.Optional("verify", default=True): bool}
+
+
+def _lisa_entry(hass: HomeAssistant) -> ConfigEntry:
+    """der (einzige) geladene Eintrag; dort liegen Adresse und Schlüssel, die Karte bekommt den Schlüssel nie"""
+    _mgr(hass)
+    return hass.config_entries.async_loaded_entries(DOMAIN)[0]
+
+
+@websocket_api.websocket_command({vol.Required("type"): "home_twin/lisa/buildings", **LISA_ACCESS})
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_lisa_buildings(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    """Zugang testen und Gebäude zur Auswahl liefern"""
+    try:
+        conf = make_conf(_lisa_entry(hass).options.get(CONF_LISA) or {}, msg["url"], msg["key"], msg["verify"])
+        info, items = await async_buildings(hass, conf)
+    except LisaError as err:
+        connection.send_error(msg["id"], err.key, err.text)
+        return
+    connection.send_result(msg["id"], {"url": conf["url"], "version": info.get("version"), "can_write": bool(info.get("can_write")), "buildings": items})
+
+
+@websocket_api.websocket_command({
+    vol.Required("type"): "home_twin/lisa/connect", **LISA_ACCESS,
+    vol.Required("building"): str, vol.Optional("way", default="both"): vol.In(WAYS), vol.Optional("start", default="lisa"): vol.In(("lisa", "ha")),
+})
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_lisa_connect(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    """Gebäude auswählen: wird gespeichert, der Abgleich beginnt sofort"""
+    entry = _lisa_entry(hass)
+    try:
+        conf = make_conf(entry.options.get(CONF_LISA) or {}, msg["url"], msg["key"], msg["verify"])
+        info, items = await async_buildings(hass, conf)
+        new = choose(conf, items, bool(info.get("can_write")), msg["building"], msg["way"], msg["start"])
+    except LisaError as err:
+        connection.send_error(msg["id"], err.key, err.text)
+        return
+    hass.config_entries.async_update_entry(entry, options={**entry.options, CONF_LISA: new})
+    connection.send_result(msg["id"])
+
+
+@websocket_api.websocket_command({vol.Required("type"): "home_twin/lisa/sync", vol.Optional("prefer"): vol.In(("lisa", "ha"))})
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_lisa_sync(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    link = _mgr(hass).lisa
+    if link is None:
+        connection.send_error(msg["id"], "lisa_missing", "")
+        return
+    await link.async_sync(msg.get("prefer"))
+    connection.send_result(msg["id"], {**link.status(), "network": None})
+
+
+@websocket_api.websocket_command({vol.Required("type"): "home_twin/lisa/disconnect"})
+@websocket_api.require_admin
+@callback
+def ws_lisa_disconnect(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    """Verbindung trennen; der Plan bleibt auf beiden Seiten"""
+    entry = _lisa_entry(hass)
+    hass.config_entries.async_update_entry(entry, options={k: v for k, v in entry.options.items() if k != CONF_LISA})
+    connection.send_result(msg["id"])
 
 
 @websocket_api.websocket_command({vol.Required("type"): "home_twin/plan/get", PLAN_ID: str})
